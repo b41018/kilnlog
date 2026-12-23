@@ -12,13 +12,15 @@ let S = store.get('state', null), ui = store.get('ui', {}), note = '';
 const now = Date.now();
 if (now - (ui.t || 0) > 5 * 6e4) ui = {};
 
+const HOME = store.get('home', {}); // 後台搬家後記住新網址
 async function api(action, data) {
   try {
-    const r = new Request(CFG.u);
+    const r = new Request(HOME.from === CFG.u ? HOME.u : CFG.u);
     r.method = 'POST'; r.timeoutInterval = 20;
     r.headers = { 'Content-Type': 'text/plain;charset=utf-8' };
     r.body = JSON.stringify(Object.assign({ key: CFG.k, action: action }, data || {}));
     const o = await r.loadJSON();
+    if (/^https:\/\/kilnlog\.[a-z0-9-]+\.workers\.dev\/$/.test(o.moved || '')) store.set('home', { from: CFG.u, u: o.moved });
     if (o.runs) {
       const live = o.runs.filter(x => x.status === 'firing'), done = o.runs.filter(x => x.status === 'done').slice(0, 5);
       const ids = live.concat(done).map(x => x.id);
@@ -53,7 +55,7 @@ async function act(id) {
   let o;
   if (a === 'go') o = await api('start', { kiln: k, closeH: ui.c, openH: ui.o, at: ui.at, cid: 'w' + ui.at });
   if (a === 'save' && ui.id) o = await api('times', { id: ui.id, closeH: ui.c, openH: ui.o });
-  if (a === 'cancel') { if (!ui.sure) { ui.sure = true; return; } if (ui.id) o = await api('cancel', { id: ui.id }); }
+  if (a === 'cancel') { if (!ui.sure) { ui.sure = true; return; } if (ui.id) o = await api('cancel', { id: ui.id, only: 'firing' }); }
   if (a === 'finish' && v) o = await api('finish', { id: v });
   if (!o) { ui = {}; return api('state'); }
   say(o); if (o.ok) ui = {};

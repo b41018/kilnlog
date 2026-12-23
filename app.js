@@ -5,12 +5,13 @@ const put = (k, v) => { try { LS.setItem('kiln_' + k, JSON.stringify(v)); } catc
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 /* 安裝連結：#setup=base64url({u,k}) */
-const okUrl = u => /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u) || (location.hostname === 'localhost' && u === location.origin + '/api');
+const okUrl = u => /^https:\/\/(script\.google\.com\/macros\/s\/[\w-]+\/exec|kilnlog\.[a-z0-9-]+\.workers\.dev\/)$/.test(u) || (location.hostname === 'localhost' && u === location.origin + '/api');
 (() => {
   const m = location.hash.match(/setup=([\w-]+)/);
   if (m) try { const c = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))); if (okUrl(c.u) && c.k) {
     const old = get('cfg');
-    if (!old || old.u === c.u || confirm('這個連結會換到另一個後台，之後的紀錄和照片會傳到那裡。確定是你自己的連結嗎？')) put('cfg', { u: c.u, k: c.k });
+    if (old && old.from === c.u) put('cfg', { ...old, k: c.k }); // 舊連結，後台已經搬到新的
+    else if (!old || old.u === c.u || confirm('這個連結會換到另一個後台，之後的紀錄和照片會傳到那裡。確定是你自己的連結嗎？')) put('cfg', { u: c.u, k: c.k });
   } } catch {}
 })();
 const cfg = get('cfg'), link = k => location.origin + location.pathname + '#setup=' + btoa(JSON.stringify({ u: cfg.u, k })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -36,6 +37,7 @@ async function api(action, data = {}) {
     const r = await fetch(cfg.u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: cfg.k, action, ep, ...data }), signal: c.signal });
     if (!r.ok) throw new Error('http');
     const o = await r.json();
+    if (o.moved && o.moved !== cfg.u && okUrl(o.moved)) { cfg.from = cfg.u; cfg.u = o.moved; put('cfg', cfg); } // 後台搬家：下次直接連新的
     if (o.runs) { S = o; skew = o.now - Date.now(); put('state', S); }
     offline = false;
     return o;
