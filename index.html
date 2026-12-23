@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>窯燒紀錄</title>
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="窯燒紀錄"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#9CC7B4">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="k-fire" viewBox="0 0 100 110"><path d="M20 98v10M80 98v10" stroke="#14233B" stroke-width="7" stroke-linecap="round"/><rect x="4" y="6" width="92" height="94" rx="12" fill="#F4F8F7"/><rect x="16" y="18" width="68" height="70" rx="6" fill="#FF7A1A"/><path d="M16 24q0-6 6-6h44v70H22q-6 0-6-6z" fill="var(--door)"/><circle cx="41" cy="46" r="7" fill="#FFC27A"/><rect x="55" y="58" width="5" height="18" rx="2.5" fill="#F4F8F7"/></symbol>
+<symbol id="k-hot" viewBox="0 0 100 110"><path d="M20 98v10M80 98v10" stroke="#14233B" stroke-width="7" stroke-linecap="round"/><rect x="4" y="6" width="92" height="94" rx="12" fill="#F4F8F7"/><rect x="16" y="18" width="68" height="70" rx="6" fill="var(--door)"/><circle cx="50" cy="46" r="8" fill="#FF7A1A"/><rect x="73" y="58" width="5" height="18" rx="2.5" fill="#F4F8F7"/></symbol>
+<symbol id="k-idle" viewBox="0 0 100 110"><path d="M20 98v10M80 98v10" stroke="#14233B" stroke-width="7" stroke-linecap="round"/><rect x="4" y="6" width="92" height="94" rx="12" fill="#F4F8F7"/><rect x="16" y="18" width="68" height="70" rx="6" fill="var(--door)"/><circle cx="50" cy="46" r="7" fill="#14233B"/><rect x="73" y="58" width="5" height="18" rx="2.5" fill="#F4F8F7"/></symbol>
+</defs></svg>
+<main id="app"></main>
+<input id="cam" type="file" accept="image/*" capture="environment" hidden>
+<input id="pic" type="file" accept="image/*" hidden>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body></html>
