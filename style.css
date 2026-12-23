@@ -34,7 +34,7 @@ button:disabled{opacity:.5}
 .btn.go{display:block;width:100%;min-height:56px;border-radius:28px;background:var(--heat);color:#2A1000;margin-top:18px}
 .link{min-height:44px;padding:0;font-size:16px;font-weight:700;text-decoration:underline;text-underline-offset:4px}
 .meters{margin-top:16px;font-size:17px;font-weight:700}
-.meters .n{font-size:20px}.meters .row{min-height:54px}.acts{display:flex;align-items:center;gap:8px}.acts .link{padding:0 6px}.acts .btn.s{padding:0 15px}
+.meters .n{font-size:20px}.meters .row{min-height:54px}.ask{padding:10px 0}.acts{display:flex;gap:8px;margin-top:8px}.acts .btn.s{flex:1;padding:0 4px;white-space:nowrap}
 .shot{margin-top:14px;border-radius:14px;overflow:hidden;background:#0003;max-height:230px;display:flex}.shot img{width:100%;object-fit:cover}
 .val{display:flex;align-items:baseline;gap:10px;border-bottom:3px solid currentColor;margin-top:12px}
 .val input{flex:1;min-width:0;font-size:44px;padding:4px 0}

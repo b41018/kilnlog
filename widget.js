@@ -126,7 +126,7 @@ function log(w, room) {
   const p = w.addStack(); p.layoutHorizontally(); p.setPadding(10, 18, 0, 18); const v = col(p), t = tw(now);
   if (note) { const n = row(v, 22); text(n, note, 14, '#B23B00', 'b'); n.addSpacer(); room -= 22; }
   const h = row(v, 34); text(h, t.m + ' 月電費 ', 15, '#14233B', 'b'); text(h, money(S.month.cost), 24, '#14233B', 'n'); text(h, ' 元', 15, '#14233B', 'b'); h.addSpacer();
-  button(h, '拍電表', APP, '#14233B', '#FFFFFF', 70, 30, 14); room -= 44;
+  button(h, '記電表', APP + '&meter=1', '#14233B', '#FFFFFF', 70, 30, 14); room -= 44;
   for (const r of S.runs.filter(x => x.status === 'done').slice(0, Math.max(0, Math.floor(room / 25)))) {
     const l = row(v, 25), b = S.bills.find(x => x.ids.includes(r.id)), d = tw(r.startAt);
     text(l, r.kiln, 14, '#14233B', 'b'); l.addSpacer(10); text(l, d.m + '/' + d.d, 14, '#46566C'); l.addSpacer();

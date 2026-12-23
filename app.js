@@ -95,12 +95,13 @@ function meterEdit() {
   <div class="hint" style="font-weight:700">${m.which === 'before' ? '燒前' : '燒後'}電表</div>
   <div class="val"><input class="n" inputmode="decimal" data-d="meter" value="${esc(draft.meter)}" placeholder="${draft.reading ? '判讀中' : '輸入度數'}" aria-label="電表度數"><span>度</span></div>
   <p class="hint">${draft.reading ? '正在讀照片上的數字' : esc(draft.hint || '連小數點一起輸入，例如 1685.30')}</p>
-  <div class="row" style="margin-top:12px">${btn('shoot', '拍照', 'btn s q')}${btn('pick', '相簿', 'btn s q')}${btn('meter-x', '取消', 'link')}</div>${btn('meter-ok', '數字正確，存起來', 'btn go')}`;
+  <div class="row" style="margin-top:12px">${btn('shoot', '照相', 'btn s q')}${btn('pick', '匯入照片', 'btn s q')}${btn('meter-x', '取消', 'link')}</div>${btn('meter-ok', '數字正確，存起來', 'btn go')}`;
 }
 function meters(r) {
   if (ui.meter?.id === r.id) return meterEdit();
-  const one = (w, name) => `<div class="row"><span>${name}電表 ${r[w] == null ? '' : `<span class="n">${fmt(r[w])}</span>`}</span>
-    <span class="acts">${r[w] == null ? btn('type', '手動', 'link', r.id + ':' + w) + btn('album', '相簿', 'btn s q', r.id + ':' + w) + btn('photo', '拍照', 'btn s', r.id + ':' + w) : btn('type', '修改', 'link', r.id + ':' + w)}</span></div>`;
+  const one = (w, name) => r[w] != null
+    ? `<div class="row"><span>${name}電表 <span class="n">${fmt(r[w])}</span></span>${btn('type', '修改', 'link', r.id + ':' + w)}</div>`
+    : `<div class="ask" data-need="1"><span>${name}電表</span><div class="acts">${btn('type', '手動輸入', 'btn s q', r.id + ':' + w)}${btn('photo', '照相', 'btn s q', r.id + ':' + w)}${btn('album', '匯入照片', 'btn s q', r.id + ':' + w)}</div></div>`;
   return `<div class="meters">${one('before', '燒前')}${one('after', '燒後')}${bill(r)}</div>`;
 }
 const billOf = r => S.bills.find(b => b.ids.includes(r.id));
@@ -285,4 +286,10 @@ for (const s of ['#cam', '#pic']) $(s).addEventListener('change', async e => {
 addEventListener('online', sync); document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 setInterval(() => { if (!document.hidden) softRender(); }, 15000); setInterval(() => { if (!document.hidden) sync(); }, 60000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-render(); sync();
+render();
+// 從桌面小工具的「記電表」進來：直接捲到要填的那一格
+sync().then(() => {
+  if (!/meter=1/.test(location.hash) || !S) return;
+  const e = document.querySelector('.kiln [data-need]');
+  if (e) e.scrollIntoView({ block: 'center' }); else toast(S.runs.length ? '點下面的紀錄就能補電表' : '先按「開始燒」，就能記電表');
+});
