@@ -40,6 +40,10 @@ async function act(id) {
     return;
   }
   if (a === 'close') { ui = {}; return; }
+  if (a === 'now') { // 一按就開始，要改時間再點那一塊
+    const o = await api('start', { kiln: k, closeH: 4, openH: 30, at: now, cid: 'n' + now });
+    ui = {}; say(o); return;
+  }
   if (ui.open !== k && a !== 'finish') { ui = {}; note = '等太久了，請再按一次' + k; return api('state'); }
   if (a === 'c' || a === 'o') {
     const n = Math.floor(ui[a]) + Number(v);
@@ -115,8 +119,8 @@ function timer(p, at, size, c) { if (!at) return; const d = p.addDate(new Date(a
 function picture(p, k, mode, h) { const i = p.addImage(kilnImage(k, mode)); i.imageSize = new Size(h * 100 / 112, h); }
 function idle(w, k, small, h) {
   const c = T[k], p = panel(w, k, h || (small ? 54 : 80)); picture(p, k, 'idle', small ? 40 : h > 80 ? 74 : 58); p.addSpacer(14); text(p, k, small ? 20 : 26, c.ink, 'x'); p.addSpacer();
-  const b = row(p, small ? 32 : 40); b.size = new Size(82, small ? 32 : 40); b.backgroundColor = C(c.main); b.cornerRadius = 20; text(b, '開始燒', 16, c.on, 'b');
-  p.setAction('開始燒' + k, { id: 'open:' + k });
+  const b = row(p, small ? 32 : 40); b.size = new Size(82, small ? 32 : 40); b.backgroundColor = C(c.main); b.cornerRadius = 20; text(b, '開始燒', 16, c.on, 'b'); b.setAction(k + '開始燒，關窯門 4 小時、開窯門 30 小時', { id: 'now:' + k });
+  p.setAction(k + '先調整時間', { id: 'open:' + k });
 }
 function log(w, room) {
   const p = w.addStack(); p.layoutHorizontally(); p.setPadding(10, 18, 0, 18); const v = col(p), t = tw(now);

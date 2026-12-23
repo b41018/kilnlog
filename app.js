@@ -42,7 +42,16 @@ async function api(action, data = {}) {
   } catch (e) { offline = true; return { ok: false, net: true, msg: '連不上網路，請再試一次' }; }
   finally { clearTimeout(t); }
 }
-async function act(action, data, after) {
+// guess：先把畫面改好再存檔，按了立刻有反應；存檔失敗就還原
+let chain = Promise.resolve(), saving = 0;
+function act(action, data, after, guess) {
+  if (!guess) return slow(action, data, after);
+  const before = JSON.stringify(S); saving++;
+  guess(); after?.(); render();
+  const job = chain.then(() => api(action, data)); chain = job.catch(() => {});
+  return job.then(o => { saving--; if (!o.ok) S = JSON.parse(before); render(); if (o.msg) toast(o.msg); return o; });
+}
+async function slow(action, data, after) {
   if (busy) return; busy = true; render();
   const o = await api(action, data); busy = false;
   if (o.ok && after) after(o);
@@ -50,7 +59,7 @@ async function act(action, data, after) {
   return o;
 }
 async function sync() {
-  if (!cfg || busy || syncing) return;
+  if (!cfg || busy || saving || syncing) return;
   syncing = true;
   try {
     for (const q of [...queue]) {
@@ -98,7 +107,7 @@ const billOf = r => S.bills.find(b => b.ids.includes(r.id));
 function bill(r) { const b = billOf(r); return b ? `<div class="row"><span>${b.ids.length > 1 ? '合併' : ''}用電 <span class="n">${kwh(b.kwh)}</span> 度</span><span>電費 <span class="n">${money(b.cost)}</span> 元</span></div>${r.status === 'firing' && b.maybe ? '<p class="hint" style="margin:0">另一台也在燒，可能含它的用電</p>' : ''}` : ''; }
 
 function kiln(name) {
-  const cls = name === '小美' ? 'small' : 'big', r = S.runs.find(x => x.kiln === name && x.status === 'firing');
+  const cls = name === '小美' ? 'small' : 'big', wip = S.runs.some(x => x.kiln === name && x.id === 'new'), r = S.runs.find(x => x.kiln === name && x.status === 'firing');
   const wait = queue.find(q => q.kiln === name);
   if (wait) return `<section class="kiln ${cls}"><div class="top"><div class="id">${icon('hot')}<h2>${name}</h2></div></div><p class="hint">${when(wait.at)} 開始。還沒傳出去，連上網路會自動補傳，傳出去之前不會有提醒。</p>${btn('drop', '取消這次', 'link', name)}</section>`;
   if (!r) {
@@ -113,9 +122,9 @@ function kiln(name) {
     <div class="track"><i style="width:${pc(t)}%"></i><b style="left:${pc(r.closeAt)}%"></b><b style="left:99.4%"></b></div>
     <div class="ends"><span>${when(r.closeAt)} 關</span><span>${when(r.openAt)} 開</span></div>
     ${ui.times === r.id ? `<div class="lines" style="margin-top:8px">${stepper(r.startAt)}</div><div class="row" style="margin-top:14px">${btn('close', '不改了', 'btn s q')}${btn('times-ok', '存新時間', 'btn s', r.id)}</div>` : ''}
-    ${meters(r)}
+    ${wip ? '<p class="hint" style="min-height:166px;padding-top:12px">正在存檔和設定提醒</p></section>' : `${meters(r)}
     ${over ? btn('finish', '這次燒完了', 'btn go', r.id) : ''}
-    ${ui.times === r.id ? '' : `<div class="row" style="margin-top:8px">${btn('times', '調整時間', 'link', r.id)}${btn('cancel', '取消這次', 'link', r.id)}</div>`}</section>`;
+    ${ui.times === r.id ? '' : `<div class="row" style="margin-top:8px">${btn('times', '調整時間', 'link', r.id)}${btn('cancel', '取消這次', 'link', r.id)}</div>`}</section>`}`;
 }
 function record(r) {
   const b = billOf(r), t = tw(r.startAt), first = b && b.ids.length > 1;
@@ -199,14 +208,17 @@ const A = {
   async go(name) {
     const bad = checkHours(); if (bad) return toast(bad);
     const q = { kiln: name, closeH: draft.closeH, openH: draft.openH, at: draft.at || now(), cid: crypto.randomUUID() };
-    const o = await act('start', q, reset);
+    const o = await act('start', q, reset, () => {
+      const old = S.runs.find(r => r.kiln === name && r.status === 'firing'); if (old) old.status = 'done';
+      S.runs.unshift({ id: 'new', kiln: name, startAt: q.at, closeAt: q.at + q.closeH * HOUR, openAt: q.at + q.openH * HOUR, before: null, after: null, status: 'firing' });
+    });
     if (o?.net || o?.retry) { queue.push(q); put('queue', queue); reset(); render(); toast('先記在手機裡，連上網路會自動補傳'); }
   },
   drop(name) { if (confirm(`取消${name}這次？`)) { queue = queue.filter(q => q.kiln !== name); put('queue', queue); } },
   times(id) { const r = run(id); reset(); ui.times = id; draft = { closeH: hrs(r.closeAt - r.startAt), openH: hrs(r.openAt - r.startAt) }; },
-  async 'times-ok'(id) { const bad = checkHours(); if (bad) return toast(bad); await act('times', { id, closeH: draft.closeH, openH: draft.openH }, reset); },
-  async cancel(id) { const r = run(id); if (confirm(r.status === 'firing' ? `取消${r.kiln}這次？提醒和紀錄都會刪除。` : `刪除${r.kiln}這筆紀錄？`)) await act('cancel', { id }, reset); },
-  async finish(id) { const r = run(id); if ((r.before == null || r.after == null) && !confirm('電表還沒填完，之後可以在紀錄裡補。先結束這次？')) return; await act('finish', { id }, reset); },
+  async 'times-ok'(id) { const bad = checkHours(); if (bad) return toast(bad); const d = { id, closeH: draft.closeH, openH: draft.openH }; await act('times', d, reset, () => { const r = run(id); r.closeAt = r.startAt + d.closeH * HOUR; r.openAt = r.startAt + d.openH * HOUR; }); },
+  async cancel(id) { const r = run(id); if (confirm(r.status === 'firing' ? `取消${r.kiln}這次？提醒和紀錄都會刪除。` : `刪除${r.kiln}這筆紀錄？`)) await act('cancel', { id }, reset, () => { S.runs = S.runs.filter(x => x.id !== id); S.bills = S.bills.filter(b => !b.ids.includes(id)); }); },
+  async finish(id) { const r = run(id); if ((r.before == null || r.after == null) && !confirm('電表還沒填完，之後可以在紀錄裡補。先結束這次？')) return; await act('finish', { id }, reset, () => { r.status = 'done'; }); },
   rec(id) { const same = ui.rec === id; reset(); if (!same) ui.rec = id; },
   all() { ui.all = true; },
   type(v) { const [id, which] = v.split(':'), r = run(id); const rec = ui.rec; reset(); ui.rec = rec; ui.meter = { id, which }; draft = { meter: r[which] == null ? '' : fmt(r[which]) }; setTimeout(() => $('[data-d="meter"]')?.focus(), 0); },
@@ -220,7 +232,7 @@ const A = {
     if (!/^\d{1,7}(\.\d{1,2})?$/.test(v)) return toast('電表數字不對，請再看一次');
     const { id, which } = ui.meter, r = run(id), b = which === 'before' ? Number(v) : r.before, a = which === 'after' ? Number(v) : r.after;
     if (b != null && a != null && a - b > 500 && !confirm(`這樣算起來用了 ${kwh(a - b)} 度，數字正確嗎？`)) return;
-    await act('meter', { id, which, value: v }, () => { reset(); ui.rec = rec; });
+    await act('meter', { id, which, value: v }, () => { reset(); ui.rec = rec; }, () => { run(id)[which] = Number(v); });
   },
   help() { ui.help = !ui.help; },
   wide() { ui.wide = !ui.wide; },
@@ -244,8 +256,8 @@ const A = {
   },
 };
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-a]'); if (!b || busy) return;
-  await A[b.dataset.a](b.dataset.v); render();
+  const b = e.target.closest('[data-a]'); if (!b || busy || !A[b.dataset.a]) return;
+  const p = A[b.dataset.a](b.dataset.v); render(); await p; render();
 });
 document.addEventListener('input', e => {
   const k = e.target.dataset?.d; if (!k) return;
