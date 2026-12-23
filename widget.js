@@ -153,7 +153,10 @@ function draw(family) {
 }
 
 const id = config.runsInWidget && args.widgetAction && args.widgetAction.id;
-if (id) { await act(String(id)); if (!S) await api('state'); }
+// 按一下會執行兩次：先處理動作，再重畫一次。重畫那次直接用剛存好的資料，不再連網路
+const last = store.get('last', {}), fresh = !id && config.runsInWidget && S && now - (last.t || 0) < 20000;
+if (id) { await act(String(id)); if (!S) await api('state'); store.set('last', { t: Date.now(), note: note }); }
+else if (fresh) note = last.note || '';
 else { const o = await api('state'); if (!o.ok) note = o.msg || ''; }
 store.set('ui', ui);
 const w = draw(config.widgetFamily || 'large');
