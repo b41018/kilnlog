@@ -129,8 +129,22 @@ function foot() {
   const can = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window, on = can && Notification.permission === 'granted' && ep && S.subOk;
   return `<div class="foot">${on ? `<div class="row"><b>這支手機的提醒已開</b>${btn('test', '試一次', 'link')}</div>`
     : can ? btn('push', '開啟這支手機的提醒') : `<p class="hint">要收到提醒：在 Safari 按「分享」，選「加入主畫面」，再從主畫面打開。</p>`}
-    ${S.owner ? btn('share', '分享給家人', 'btn q') : ''}</div>`;
+    ${S.owner ? btn('share', '分享給家人', 'btn q') : ''}
+    ${btn('help', ui.help ? '收起桌面按鈕設定' : '設定桌面按鈕', 'btn q')}${ui.help ? help() : ''}</div>`;
 }
+const copyBtn = (v, l = '複製') => btn('copy', l, 'btn s q', v);
+const help = () => `<ol class="how"><li>打開「捷徑」App，按右上角「＋」，名稱改成 <b>小美</b></li>
+  <li>加入「<b>日期</b>」，保持「目前的日期」</li>
+  <li>加入「<b>要求輸入</b>」：類型選「數字」，問題打「幾小時後關窯門？」，預設答案 4</li>
+  <li>再加一個「<b>要求輸入</b>」：類型選「數字」，問題打「幾小時後開窯門？」，預設答案 30</li>
+  <li>加入「<b>取得 URL 內容</b>」，貼上網址 ${copyBtn('url', '複製網址')}</li>
+  <li>展開它：方法選 <b>POST</b>，要求內文選 <b>JSON</b>，新增 6 個「文字」欄位：
+    <dl><dt>key</dt><dd>${copyBtn('key', '複製鑰匙')}</dd><dt>action</dt><dd>start</dd><dt>kiln</dt><dd>小美</dd><dt>closeH</dt><dd>選第 1 個「要求輸入」</dd><dt>openH</dt><dd>選第 2 個「要求輸入」</dd><dt>at</dt><dd>選「日期」，格式改 ISO 8601 並包含時間</dd></dl></li>
+  <li>加入「<b>取得辭典值</b>」，鍵打 <b>msg</b></li>
+  <li>加入「<b>顯示通知</b>」，內容選「辭典值」，按完成</li>
+  <li>長按這個捷徑選「複製」，把名稱和 kiln 都改成 <b>大美</b></li>
+  <li>回到桌面長按空白處，按「編輯」，加入「捷徑」的中型小工具，放上小美和大美</li></ol>
+  <p class="hint">捷徑裡有你的鑰匙，只能傳給家人。</p>`;
 function render() {
   const app = $('#app');
   if (!cfg) { app.innerHTML = '<div class="msg"><h1>窯燒紀錄</h1>請用安裝連結打開這一頁。</div>'; return; }
@@ -148,7 +162,7 @@ function render() {
 const softRender = () => { if (!document.activeElement?.dataset?.d) render(); };
 
 /* ---------- 操作 ---------- */
-const reset = () => { ui = { all: ui.all }; draft = {}; };
+const reset = () => { ui = { all: ui.all, help: ui.help }; draft = {}; };
 const run = id => S.runs.find(r => r.id === id);
 const local = ms => { const t = new Date(ms + 8 * HOUR); return t.toISOString().slice(0, 16); };
 const hrs = ms => String(Math.round(ms / HOUR * 100) / 100);
@@ -184,6 +198,8 @@ const A = {
     if (b != null && a != null && a - b > 500 && !confirm(`這樣算起來用了 ${kwh(a - b)} 度，數字正確嗎？`)) return;
     await act('meter', { id, which, value: v }, () => { reset(); ui.rec = rec; });
   },
+  help() { ui.help = !ui.help; },
+  async copy(v) { try { await navigator.clipboard.writeText(v === 'url' ? cfg.u : cfg.k); toast('複製好了'); } catch { prompt('長按複製', v === 'url' ? cfg.u : cfg.k); } },
   price() { const on = ui.price; reset(); if (!on) { ui.price = true; draft.price = String(S.price); } },
   async 'price-ok'() { await act('price', { price: draft.price }, reset); },
   async push() {

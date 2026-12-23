@@ -57,3 +57,4 @@ button:disabled{opacity:.5}
 #toast.on{opacity:1;transform:none}
 @media (max-width:360px){.left .n{font-size:54px}.k.l{width:90px;height:99px}.kiln,.log{padding-left:20px;padding-right:20px}}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
+.how{padding-left:24px;font-size:16px;line-height:1.6}.how li{margin:10px 0}.how .btn.s{margin:4px 0}.how dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;align-items:center;margin-top:8px}.how dt{font-weight:700}.how dd{margin:0}
