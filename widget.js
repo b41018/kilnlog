@@ -118,15 +118,19 @@ function expanded(w, k) {
   else button(b, '開始計時', 'go:' + k, '#FF7A1A', '#2A1000', 0, 40, 17);
 }
 function busy(w, k, small) {
-  const c = T[k], r = firing(k), closing = now < r.closeAt, over = now >= r.openAt, p = panel(w, k, small ? 64 : 120), v = col(p);
+  const c = T[k], r = firing(k), closing = now < r.closeAt, over = now >= r.openAt, q = heat(now - r.startAt), p = panel(w, k, small ? 64 : 120), v = col(p);
+  const card = q ? 'S' + q.s + '　約 ' + q.c + '°' : '降溫中'; // 現在溫度小字卡（推算）
   if (small) { text(v, k, 18, c.ink, 'x'); const l = row(v); text(l, over ? '可以開窯門了' : closing ? when(r.closeAt) + ' 關窯門' : when(r.openAt) + ' 開窯門', 15, c.ink, 'b'); }
   else {
     const t = row(v); text(t, k, 22, c.ink, 'x'); t.addSpacer(8); text(t, over ? '開之前先確認窯溫' : closing ? '後關窯門' : '後開窯門', 15, c.ink, 'b');
-    if (!over) { const q = heat(now - r.startAt); t.addSpacer(8); text(t, q ? '約 ' + q.c + '°' : '降溫中', 15, c.ink, 'b'); }
     if (over) { v.addSpacer(4); text(v, '可以開窯門了', 26, c.ink, 'x'); v.addSpacer(6); button(v, '這次燒完了', 'finish:' + k + ':' + r.id, '#FF7A1A', '#2A1000', 120, 32); }
     else { timer(v, closing ? r.closeAt : r.openAt, 42, c); text(v, when(r.closeAt) + ' 關', 13, c.ink, closing ? 'b' : ''); text(v, when(r.openAt) + ' 開', 13, c.ink, closing ? '' : 'b'); }
   }
-  p.addSpacer(); picture(p, k, closing ? 'fire' : 'hot', small ? 48 : 88);
+  p.addSpacer();
+  const tag = (to, W) => { const s = to.addStack(); s.layoutHorizontally(); s.centerAlignContent(); s.size = new Size(W, 26); s.backgroundColor = C(c.main); s.cornerRadius = 13; text(s, card, 14, c.on, 'b'); };
+  if (over) picture(p, k, 'hot', small ? 48 : 88);
+  else if (small) { tag(p, 92); p.addSpacer(8); picture(p, k, closing ? 'fire' : 'hot', 48); }
+  else { const z = col(p), i = row(z, 72); i.size = new Size(96, 72); picture(i, k, closing ? 'fire' : 'hot', 72); z.addSpacer(6); tag(z, 96); }
   p.setAction(k + '調整時間', { id: 'open:' + k });
 }
 function timer(p, at, size, c) { if (!at) return; const d = p.addDate(new Date(at)); d.applyTimerStyle(); d.font = Font.semiboldRoundedSystemFont(size); d.textColor = C(c.ink); d.lineLimit = 1; d.minimumScaleFactor = 0.5; }
