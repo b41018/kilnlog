@@ -130,8 +130,32 @@ function foot() {
   return `<div class="foot">${on ? `<div class="row"><b>這支手機的提醒已開</b>${btn('test', '試一次', 'link')}</div>`
     : can ? btn('push', '開啟這支手機的提醒') : `<p class="hint">要收到提醒：在 Safari 按「分享」，選「加入主畫面」，再從主畫面打開。</p>`}
     ${S.owner ? btn('share', '分享給家人', 'btn q') : ''}
-    ${btn('help', ui.help ? '收起桌面按鈕設定' : '設定桌面按鈕', 'btn q')}${ui.help ? help() : ''}</div>`;
+    ${btn('wide', ui.wide ? '收起桌面小工具設定' : '把窯燒紀錄放到桌面', 'btn q')}${ui.wide ? wide() : ''}
+    ${btn('help', ui.help ? '收起捷徑設定' : '設定捷徑按鈕', 'btn q')}${ui.help ? help() : ''}</div>`;
 }
+// 貼進 Scriptable 的啟動程式：畫面程式從這個網站更新，鑰匙只留在手機
+const loader = () => `// 窯燒紀錄
+const CFG = ${JSON.stringify({ u: cfg.u, k: cfg.k, app: link(cfg.k) })};
+const fm = FileManager.local(), file = fm.joinPath(fm.documentsDirectory(), 'kiln-widget.js');
+let code = fm.fileExists(file) ? fm.readString(file) : '';
+if (!code || !config.runsInWidget || Date.now() - fm.modificationDate(file).getTime() > 216e5) {
+  try {
+    const r = new Request('${location.origin + location.pathname}widget.js?t=' + Date.now());
+    r.timeoutInterval = 8;
+    const s = await r.loadString();
+    if (r.response.statusCode === 200 && s.startsWith('// 窯燒紀錄 桌面小工具')) { code = s; fm.writeString(file, s); }
+  } catch (e) {}
+}
+if (!code) throw new Error('第一次請先連上網路，在 Scriptable 裡按執行');
+await new Function('CFG', 'return (async () => {' + code + '\\n})()')(CFG);
+`;
+const wide = () => `<ol class="how"><li>到 App Store 安裝免費的 <b>Scriptable</b></li>
+  <li>按這裡 ${copyBtn('widget', '複製小工具程式')}</li>
+  <li>打開 Scriptable，按右上角「＋」，在空白處長按貼上</li>
+  <li>點上面的名稱，改成 <b>窯燒紀錄</b>，再按右下角的執行鍵，會看到預覽</li>
+  <li>回桌面長按空白處，按「編輯」，加入小工具，選 Scriptable 的<b>大型</b></li>
+  <li>長按剛放上的小工具，選「編輯小工具」，Script 選<b>窯燒紀錄</b></li></ol>
+  <p class="hint">程式裡有你的鑰匙，不要傳給別人。家人要從自己手機的窯燒紀錄複製。</p>`;
 const copyBtn = (v, l = '複製') => btn('copy', l, 'btn s q', v);
 const help = () => `<ol class="how"><li>打開「捷徑」App，按右上角「＋」，名稱改成 <b>小美</b></li>
   <li>加入「<b>日期</b>」，保持「目前的日期」</li>
@@ -162,7 +186,7 @@ function render() {
 const softRender = () => { if (!document.activeElement?.dataset?.d) render(); };
 
 /* ---------- 操作 ---------- */
-const reset = () => { ui = { all: ui.all, help: ui.help }; draft = {}; };
+const reset = () => { ui = { all: ui.all, help: ui.help, wide: ui.wide }; draft = {}; };
 const run = id => S.runs.find(r => r.id === id);
 const local = ms => { const t = new Date(ms + 8 * HOUR); return t.toISOString().slice(0, 16); };
 const hrs = ms => String(Math.round(ms / HOUR * 100) / 100);
@@ -199,7 +223,8 @@ const A = {
     await act('meter', { id, which, value: v }, () => { reset(); ui.rec = rec; });
   },
   help() { ui.help = !ui.help; },
-  async copy(v) { try { await navigator.clipboard.writeText(v === 'url' ? cfg.u : cfg.k); toast('複製好了'); } catch { prompt('長按複製', v === 'url' ? cfg.u : cfg.k); } },
+  wide() { ui.wide = !ui.wide; },
+  async copy(v) { const t = v === 'url' ? cfg.u : v === 'widget' ? loader() : cfg.k; try { await navigator.clipboard.writeText(t); toast('複製好了'); } catch { prompt('長按複製', t); } },
   price() { const on = ui.price; reset(); if (!on) { ui.price = true; draft.price = String(S.price); } },
   async 'price-ok'() { await act('price', { price: draft.price }, reset); },
   async push() {

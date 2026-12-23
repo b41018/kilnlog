@@ -1,0 +1,164 @@
+// 窯燒紀錄 桌面小工具（在 Scriptable 裡執行，CFG 由手機上的啟動程式帶入）
+const HOUR = 36e5, NAMES = ['小美', '大美'];
+const C = h => new Color(h), T = {
+  小美: { bg: '#9CC7B4', ink: '#123A2F', soft: '#80B09C', main: '#24594A', on: '#FFFFFF', door: '#24594A' },
+  大美: { bg: '#24468F', ink: '#FFFFFF', soft: '#4562A3', main: '#FFFFFF', on: '#24468F', door: '#7F9FE0' },
+};
+const store = {
+  get(k, d) { try { return Keychain.contains('kiln_' + k) ? JSON.parse(Keychain.get('kiln_' + k)) : d; } catch (e) { return d; } },
+  set(k, v) { try { Keychain.set('kiln_' + k, JSON.stringify(v)); } catch (e) {} },
+};
+let S = store.get('state', null), ui = store.get('ui', {}), note = '';
+const now = Date.now();
+if (now - (ui.t || 0) > 5 * 6e4) ui = {};
+
+async function api(action, data) {
+  try {
+    const r = new Request(CFG.u);
+    r.method = 'POST'; r.timeoutInterval = 20;
+    r.headers = { 'Content-Type': 'text/plain;charset=utf-8' };
+    r.body = JSON.stringify(Object.assign({ key: CFG.k, action: action }, data || {}));
+    const o = await r.loadJSON();
+    if (o.runs) {
+      const live = o.runs.filter(x => x.status === 'firing'), done = o.runs.filter(x => x.status === 'done').slice(0, 5);
+      const ids = live.concat(done).map(x => x.id);
+      S = { runs: live.concat(done), bills: o.bills.filter(b => b.ids.some(i => ids.includes(i))), month: o.month, price: o.price, at: Date.now() };
+      store.set('state', S);
+    }
+    return o;
+  } catch (e) { return { ok: false, net: true, msg: '連不上網路，請再試一次' }; }
+}
+const firing = k => S && S.runs.find(r => r.kiln === k && r.status === 'firing');
+const say = o => { if (o.msg) note = o.msg.split('\n')[0]; };
+
+/* ---------- 按鈕 ---------- */
+async function act(id) {
+  const [a, k, v] = id.split(':'), r = firing(k);
+  if (a === 'open') {
+    if (ui.open === k) { ui = {}; return; }
+    ui = { open: k, t: now, at: now, id: r ? r.id : '', c: r ? Math.round((r.closeAt - r.startAt) / HOUR * 100) / 100 : 4, o: r ? Math.round((r.openAt - r.startAt) / HOUR * 100) / 100 : 30 };
+    return;
+  }
+  if (a === 'close') { ui = {}; return; }
+  if (ui.open !== k && a !== 'finish') { ui = {}; note = '等太久了，請再按一次' + k; return api('state'); }
+  if (a === 'c' || a === 'o') {
+    const n = Math.floor(ui[a]) + Number(v);
+    if (a === 'c') ui.c = Math.min(Math.max(1, n), 72, ui.o - 1); else ui.o = Math.min(Math.max(ui.c + 1, n), 168);
+    ui.sure = false; return;
+  }
+  let o;
+  if (a === 'go') o = await api('start', { kiln: k, closeH: ui.c, openH: ui.o, at: ui.at, cid: 'w' + ui.at });
+  if (a === 'save' && ui.id) o = await api('times', { id: ui.id, closeH: ui.c, openH: ui.o });
+  if (a === 'cancel') { if (!ui.sure) { ui.sure = true; return; } if (ui.id) o = await api('cancel', { id: ui.id }); }
+  if (a === 'finish' && v) o = await api('finish', { id: v });
+  if (!o) { ui = {}; return api('state'); }
+  say(o); if (o.ok) ui = {};
+}
+
+/* ---------- 時間 ---------- */
+const tw = ms => { const d = new Date(ms + 8 * HOUR); return { m: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), i: String(d.getUTCMinutes()).padStart(2, '0'), n: Math.floor((ms + 8 * HOUR) / 864e5) }; };
+const clock = ms => { const t = tw(ms); return (t.h < 12 ? '上午 ' : '下午 ') + (t.h % 12 || 12) + ':' + t.i; };
+const when = ms => { const t = tw(ms), k = t.n - tw(now).n; return ({ '-1': '昨天', 0: '今天', 1: '明天', 2: '後天' }[k] || t.m + '/' + t.d) + clock(ms); };
+const money = v => String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, ',');
+
+/* ---------- 畫面 ---------- */
+function kilnImage(k, mode) {
+  const d = new DrawContext(), box = (c, x, y, w, h, r) => { const p = new Path(); p.addRoundedRect(new Rect(x, y, w, h), r, r); d.addPath(p); d.setFillColor(C(c)); d.fillPath(); };
+  d.size = new Size(100, 112); d.opaque = false; d.respectScreenScale = true;
+  box('#14233B', 17, 92, 8, 20, 3); box('#14233B', 75, 92, 8, 20, 3); box('#F4F8F7', 4, 6, 92, 94, 12);
+  box(mode === 'fire' ? '#FF7A1A' : T[k].door, 16, 18, 68, 70, 6);
+  if (mode === 'fire') box(T[k].door, 16, 18, 50, 70, 5);
+  d.setFillColor(C(mode === 'fire' ? '#FFC27A' : mode === 'hot' ? '#FF7A1A' : '#14233B'));
+  d.fillEllipse(mode === 'fire' ? new Rect(34, 39, 14, 14) : new Rect(43, 39, 14, 14));
+  box('#F4F8F7', mode === 'fire' ? 55 : 73, 58, 5, 18, 2);
+  return d.getImage();
+}
+const row = (p, h) => { const s = p.addStack(); s.layoutHorizontally(); s.centerAlignContent(); if (h) s.size = new Size(0, h); return s; };
+const col = p => { const s = p.addStack(); s.layoutVertically(); return s; };
+function text(p, s, size, color, weight) {
+  const t = p.addText(s); t.textColor = C(color); t.lineLimit = 1; t.minimumScaleFactor = 0.6;
+  t.font = weight === 'b' ? Font.boldSystemFont(size) : weight === 'n' ? Font.semiboldRoundedSystemFont(size) : weight === 'x' ? Font.blackSystemFont(size) : Font.systemFont(size);
+  return t;
+}
+function button(p, label, id, bg, ink, w, h, size) {
+  const s = p.addStack(); s.layoutHorizontally(); s.centerAlignContent(); s.size = new Size(w, h); s.backgroundColor = C(bg); s.cornerRadius = h / 2;
+  if (!w) s.addSpacer(); text(s, label, size || 15, ink, 'b'); if (!w) s.addSpacer();
+  if (/^https:/.test(id)) s.url = id; else s.setAction(label, { id: id });
+  return s;
+}
+function panel(w, k, h) { const p = w.addStack(); p.layoutHorizontally(); p.centerAlignContent(); p.backgroundColor = C(T[k].bg); p.size = new Size(0, h); p.setPadding(0, 18, 0, 18); return p; }
+
+function expanded(w, k) {
+  const c = T[k], r = S.runs.find(x => x.id === ui.id), base = r ? r.startAt : ui.at, p = panel(w, k, 176), v = col(p);
+  const top = row(v, 34); text(top, k, 24, c.ink, 'x'); top.addSpacer(8); text(top, r ? '調整時間' : '要開始燒嗎？', 15, c.ink, 'b'); top.addSpacer(); button(top, '關閉', 'close:' + k, c.soft, c.ink, 58, 30, 14);
+  for (const [f, name] of [['c', '關窯門'], ['o', '開窯門']]) {
+    const l = row(v, 44), t = col(l); text(t, name, 16, c.ink, 'b'); text(t, when(base + ui[f] * HOUR), 13, c.ink);
+    l.addSpacer(); button(l, '−', f + ':' + k + ':-1', c.soft, c.ink, 38, 38, 22);
+    const n = row(l, 38); n.size = new Size(54, 38); text(n, String(ui[f]), 27, c.ink, 'n'); button(l, '＋', f + ':' + k + ':1', c.soft, c.ink, 38, 38, 20);
+  }
+  v.addSpacer(6); const b = row(v, 40);
+  if (r) { button(b, ui.sure ? '確定取消' : '取消這次', 'cancel:' + k, ui.sure ? '#FFD9C2' : c.soft, ui.sure ? '#7A2600' : c.ink, 0, 40); b.addSpacer(10); button(b, '存新時間', 'save:' + k, c.main, c.on, 0, 40); }
+  else button(b, '開始計時', 'go:' + k, '#FF7A1A', '#2A1000', 0, 40, 17);
+}
+function busy(w, k, small) {
+  const c = T[k], r = firing(k), closing = now < r.closeAt, over = now >= r.openAt, p = panel(w, k, small ? 64 : 120), v = col(p);
+  if (small) { text(v, k, 18, c.ink, 'x'); const l = row(v); text(l, over ? '可以開窯門了' : closing ? when(r.closeAt) + ' 關窯門' : when(r.openAt) + ' 開窯門', 15, c.ink, 'b'); }
+  else {
+    const t = row(v); text(t, k, 22, c.ink, 'x'); t.addSpacer(8); text(t, over ? '開之前先確認窯溫' : closing ? '後關窯門' : '後開窯門', 15, c.ink, 'b');
+    if (over) { v.addSpacer(4); text(v, '可以開窯門了', 26, c.ink, 'x'); v.addSpacer(6); button(v, '這次燒完了', 'finish:' + k + ':' + r.id, '#FF7A1A', '#2A1000', 120, 32); }
+    else { timer(v, closing ? r.closeAt : r.openAt, 42, c); text(v, when(r.closeAt) + ' 關', 13, c.ink, closing ? 'b' : ''); text(v, when(r.openAt) + ' 開', 13, c.ink, closing ? '' : 'b'); }
+  }
+  p.addSpacer(); picture(p, k, closing ? 'fire' : 'hot', small ? 48 : 88);
+  p.setAction(k + '調整時間', { id: 'open:' + k });
+}
+function timer(p, at, size, c) { if (!at) return; const d = p.addDate(new Date(at)); d.applyTimerStyle(); d.font = Font.semiboldRoundedSystemFont(size); d.textColor = C(c.ink); d.lineLimit = 1; d.minimumScaleFactor = 0.5; }
+function picture(p, k, mode, h) { const i = p.addImage(kilnImage(k, mode)); i.imageSize = new Size(h * 100 / 112, h); }
+function idle(w, k, small, h) {
+  const c = T[k], p = panel(w, k, h || (small ? 54 : 80)); picture(p, k, 'idle', small ? 40 : h > 80 ? 74 : 58); p.addSpacer(14); text(p, k, small ? 20 : 26, c.ink, 'x'); p.addSpacer();
+  const b = row(p, small ? 32 : 40); b.size = new Size(82, small ? 32 : 40); b.backgroundColor = C(c.main); b.cornerRadius = 20; text(b, '開始燒', 16, c.on, 'b');
+  p.setAction('開始燒' + k, { id: 'open:' + k });
+}
+function log(w, room) {
+  const p = w.addStack(); p.layoutHorizontally(); p.setPadding(10, 18, 0, 18); const v = col(p), t = tw(now);
+  if (note) { const n = row(v, 22); text(n, note, 14, '#B23B00', 'b'); n.addSpacer(); room -= 22; }
+  const h = row(v, 34); text(h, t.m + ' 月電費 ', 15, '#14233B', 'b'); text(h, money(S.month.cost), 24, '#14233B', 'n'); text(h, ' 元', 15, '#14233B', 'b'); h.addSpacer();
+  button(h, '拍電表', APP, '#14233B', '#FFFFFF', 70, 30, 14); room -= 44;
+  for (const r of S.runs.filter(x => x.status === 'done').slice(0, Math.max(0, Math.floor(room / 25)))) {
+    const l = row(v, 25), b = S.bills.find(x => x.ids.includes(r.id)), d = tw(r.startAt);
+    text(l, r.kiln, 14, '#14233B', 'b'); l.addSpacer(10); text(l, d.m + '/' + d.d, 14, '#46566C'); l.addSpacer();
+    text(l, b ? (b.ids.length > 1 ? '合併 ' : '') + b.kwh + ' 度' : '還沒填電表', 14, '#46566C');
+    if (b) { l.addSpacer(10); text(l, money(b.cost) + ' 元', 15, '#14233B', 'n'); }
+  }
+}
+const APP = CFG.app;
+function draw(family) {
+  const w = new ListWidget(); w.setPadding(0, 0, 0, 0); w.spacing = 0; w.backgroundColor = C('#EAF0EF');
+  if (!S) { w.setPadding(20, 20, 20, 20); text(w, '窯燒紀錄', 22, '#14233B', 'x'); w.addSpacer(8); text(w, note || '讀不到紀錄，按一下重試', 15, '#46566C'); w.addSpacer(10); w.addRefreshButton('重新讀取'); return w; }
+  if (family === 'small') { const k = NAMES.find(firing) || '小美'; w.backgroundColor = C(T[k].bg); w.setPadding(14, 14, 14, 14); const r = firing(k), c = T[k];
+    text(w, k, 22, c.ink, 'x'); if (r) { timer(w, now < r.closeAt ? r.closeAt : r.openAt, 30, c); text(w, now < r.closeAt ? '後關窯門' : now < r.openAt ? '後開窯門' : '可以開窯門了', 14, c.ink, 'b'); } else text(w, '沒有在燒', 15, c.ink); w.addSpacer(); w.url = APP; return w; }
+  if (ui.open && (firing(ui.open) ? firing(ui.open).id : '') !== ui.id) { ui = {}; note = note || '紀錄剛剛有變動，請再看一次'; }
+  const tall = family !== 'medium';
+  if (!tall) { // 中型放不下全部：展開時只顯示那一台
+    if (ui.open) expanded(w, ui.open); else for (const k of NAMES) firing(k) ? busy(w, k, true) : idle(w, k, false);
+    w.addSpacer(); w.backgroundColor = C(T[ui.open || '大美'].bg); return w;
+  }
+  let used = 0;
+  const calm = !ui.open && !NAMES.some(firing) ? 100 : 0; // 都沒在燒：色塊加高
+  for (const k of NAMES) {
+    const f = firing(k), other = ui.open && ui.open !== k;
+    if (ui.open === k) { expanded(w, k); used += 176; } else if (f) { busy(w, k, !!other); used += other ? 64 : 120; } else { idle(w, k, !!other, calm); used += calm || (other ? 54 : 80); }
+  }
+  log(w, 345 - used); w.addSpacer();
+  return w;
+}
+
+const id = config.runsInWidget && args.widgetAction && args.widgetAction.id;
+if (id) { await act(String(id)); if (!S) await api('state'); }
+else { const o = await api('state'); if (!o.ok) note = o.msg || ''; }
+store.set('ui', ui);
+const w = draw(config.widgetFamily || 'large');
+const due = S ? S.runs.filter(r => r.status === 'firing').reduce((a, r) => a.concat(r.closeAt, r.openAt), []).filter(x => x > now) : [];
+w.refreshAfterDate = new Date(Math.min(now + 15 * 6e4, ...due.map(x => x + 2000)));
+Script.setWidget(w);
+if (config.runsInApp) await w.presentLarge();
+Script.complete();
