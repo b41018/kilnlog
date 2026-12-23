@@ -4,6 +4,17 @@ const C = h => new Color(h), T = {
   小美: { bg: '#9CC7B4', ink: '#123A2F', soft: '#80B09C', main: '#24594A', on: '#FFFFFF', door: '#24594A' },
   大美: { bg: '#24468F', ink: '#FFFFFF', soft: '#4562A3', main: '#FFFFFF', on: '#24468F', door: '#7F9FE0' },
 };
+// 升溫曲線（兩台一樣）：[燒到幾度, 花幾小時]。溫度是照這張表推算，不是窯裡實測；改這裡時 app.js 也要一起改
+const CURVE = [[80, 1], [150, 1], [300, 2], [600, 2.5], [900, 2], [1100, 1.5], [1200, 1], [1200, .5]], ROOM = 26;
+function heat(ms) { // 開始後過了多久 → 第幾階段、大約幾度；燒完回傳 null
+  let h = Math.max(0, ms / HOUR), from = ROOM;
+  for (let i = 0; i < CURVE.length; i++) {
+    const [to, t] = CURVE[i];
+    if (h < t) { const c = from + (to - from) * h / t, u = c < 100 ? 1 : 10; return { s: i + 1, to, hold: to === from, c: Math.round(c / u) * u }; }
+    h -= t; from = to;
+  }
+  return null;
+}
 const store = {
   get(k, d) { try { return Keychain.contains('kiln_' + k) ? JSON.parse(Keychain.get('kiln_' + k)) : d; } catch (e) { return d; } },
   set(k, v) { try { Keychain.set('kiln_' + k, JSON.stringify(v)); } catch (e) {} },
@@ -38,18 +49,18 @@ async function act(id) {
   const [a, k, v] = id.split(':'), r = firing(k);
   if (a === 'open') {
     if (ui.open === k) { ui = {}; return; }
-    ui = { open: k, t: now, at: now, id: r ? r.id : '', c: r ? Math.round((r.closeAt - r.startAt) / HOUR * 100) / 100 : 4, o: r ? Math.round((r.openAt - r.startAt) / HOUR * 100) / 100 : 30 };
+    ui = { open: k, t: now, at: now, id: r ? r.id : '', c: r ? Math.round((r.closeAt - r.startAt) / HOUR * 100) / 100 : 4.5, o: r ? Math.round((r.openAt - r.startAt) / HOUR * 100) / 100 : 30 };
     return;
   }
   if (a === 'close') { ui = {}; return; }
   if (a === 'now') { // 一按就開始，要改時間再點那一塊
-    const o = await api('start', { kiln: k, closeH: 4, openH: 30, at: now, cid: 'n' + now });
+    const o = await api('start', { kiln: k, closeH: 4.5, openH: 30, at: now, cid: 'n' + now });
     ui = {}; say(o); return;
   }
   if (ui.open !== k && a !== 'finish') { ui = {}; note = '等太久了，請再按一次' + k; return api('state'); }
   if (a === 'c' || a === 'o') {
-    const n = Math.floor(ui[a]) + Number(v);
-    if (a === 'c') ui.c = Math.min(Math.max(1, n), 72, ui.o - 1); else ui.o = Math.min(Math.max(ui.c + 1, n), 168);
+    if (a === 'c') ui.c = Math.min(Math.max(0.5, Math.round(ui.c * 2 + Number(v)) / 2), 72, ui.o - 0.5); // 關窯門一次半小時
+    else ui.o = Math.min(Math.max(Math.floor(ui.c) + 1, Math.floor(ui.o) + Number(v)), 168);
     ui.sure = false; return;
   }
   let o;
@@ -111,6 +122,7 @@ function busy(w, k, small) {
   if (small) { text(v, k, 18, c.ink, 'x'); const l = row(v); text(l, over ? '可以開窯門了' : closing ? when(r.closeAt) + ' 關窯門' : when(r.openAt) + ' 開窯門', 15, c.ink, 'b'); }
   else {
     const t = row(v); text(t, k, 22, c.ink, 'x'); t.addSpacer(8); text(t, over ? '開之前先確認窯溫' : closing ? '後關窯門' : '後開窯門', 15, c.ink, 'b');
+    if (!over) { const q = heat(now - r.startAt); t.addSpacer(8); text(t, q ? '約 ' + q.c + '°' : '降溫中', 15, c.ink, 'b'); }
     if (over) { v.addSpacer(4); text(v, '可以開窯門了', 26, c.ink, 'x'); v.addSpacer(6); button(v, '這次燒完了', 'finish:' + k + ':' + r.id, '#FF7A1A', '#2A1000', 120, 32); }
     else { timer(v, closing ? r.closeAt : r.openAt, 42, c); text(v, when(r.closeAt) + ' 關', 13, c.ink, closing ? 'b' : ''); text(v, when(r.openAt) + ' 開', 13, c.ink, closing ? '' : 'b'); }
   }
@@ -121,7 +133,7 @@ function timer(p, at, size, c) { if (!at) return; const d = p.addDate(new Date(a
 function picture(p, k, mode, h) { const i = p.addImage(kilnImage(k, mode)); i.imageSize = new Size(h * 100 / 112, h); }
 function idle(w, k, small, h) {
   const c = T[k], p = panel(w, k, h || (small ? 54 : 80)); picture(p, k, 'idle', small ? 40 : h > 80 ? 74 : 58); p.addSpacer(14); text(p, k, small ? 20 : 26, c.ink, 'x'); p.addSpacer();
-  const b = row(p, small ? 32 : 40); b.size = new Size(82, small ? 32 : 40); b.backgroundColor = C(c.main); b.cornerRadius = 20; text(b, '開始燒', 16, c.on, 'b'); b.setAction(k + '開始燒，關窯門 4 小時、開窯門 30 小時', { id: 'now:' + k });
+  const b = row(p, small ? 32 : 40); b.size = new Size(82, small ? 32 : 40); b.backgroundColor = C(c.main); b.cornerRadius = 20; text(b, '開始燒', 16, c.on, 'b'); b.setAction(k + '開始燒，關窯門 4.5 小時、開窯門 30 小時', { id: 'now:' + k });
   p.setAction(k + '先調整時間', { id: 'open:' + k });
 }
 function log(w, room) {

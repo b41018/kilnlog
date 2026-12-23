@@ -33,6 +33,9 @@ button:disabled{opacity:.5}
 .btn.q{background:var(--soft);color:inherit}
 .btn.go{display:block;width:100%;min-height:56px;border-radius:28px;background:var(--heat);color:#2A1000;margin-top:18px}
 .link{min-height:44px;padding:0;font-size:16px;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+.heat{margin-top:18px;font-weight:700}.heat .n{font-size:30px}.heat svg{display:block;width:100%;margin-top:4px;overflow:visible}
+.heat path{fill:none;stroke:currentColor;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}.heat .all{opacity:.3}.heat .done{stroke:#FF7A1A;stroke-width:5}.heat .tick{stroke-width:1.5;opacity:.4}
+.heat text{font-size:11px;font-weight:600;text-anchor:middle;fill:currentColor;opacity:.75}.heat text.now{font-weight:900;opacity:1}.heat circle{fill:#fff;stroke:#FF7A1A;stroke-width:4}
 .meters{margin-top:16px;font-size:17px;font-weight:700}
 .meters .n{font-size:20px}.meters .row{min-height:54px}.ask{padding:10px 0}.acts{display:flex;gap:8px;margin-top:8px}.acts .btn.s{flex:1;padding:0 4px;white-space:nowrap}
 .shot{margin-top:14px;border-radius:14px;overflow:hidden;background:#0003;max-height:230px;display:flex}.shot img{width:100%;object-fit:cover}

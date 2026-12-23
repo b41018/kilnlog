@@ -29,6 +29,27 @@ const when = ms => { const t = tw(ms), k = t.n - tw(now()).n; return ({ '-1': '�
 const span = ms => { const m = Math.max(1, Math.ceil(ms / 6e4)), h = Math.floor(m / 60); return (h ? `<span class="n">${h}</span><small>小時</small>` : '') + (m % 60 || !h ? `<span class="n">${m % 60}</span><small>分</small>` : ''); };
 const fmt = v => Number(v).toFixed(2), kwh = v => String(Math.round(v * 100) / 100), money = v => Number(v).toLocaleString('en-US');
 
+// 升溫曲線（兩台一樣）：[燒到幾度, 花幾小時]。溫度是照這張表推算，不是窯裡實測；改這裡時 widget.js 也要一起改
+const CURVE = [[80, 1], [150, 1], [300, 2], [600, 2.5], [900, 2], [1100, 1.5], [1200, 1], [1200, .5]], ROOM = 26;
+function heat(ms) { // 開始後過了多久 → 第幾階段、大約幾度；燒完回傳 null
+  let h = Math.max(0, ms / HOUR), from = ROOM;
+  for (let i = 0; i < CURVE.length; i++) {
+    const [to, t] = CURVE[i];
+    if (h < t) { const c = from + (to - from) * h / t, u = c < 100 ? 1 : 10; return { s: i + 1, to, hold: to === from, c: Math.round(c / u) * u }; }
+    h -= t; from = to;
+  }
+  return null;
+}
+function curve(r, t) {
+  const el = t - r.startAt, n = heat(el);
+  if (!n) return '<p class="hint" style="font-weight:700;margin-top:14px">升溫曲線跑完了，降溫中</p>';
+  const W = 320, H = 92, all = CURVE.reduce((a, c) => a + c[1], 0), x = h => h / all * W, y = c => H - 4 - c / 1200 * (H - 12);
+  let h = 0; const p = [[0, y(ROOM)]], tag = CURVE.map(([c, d], i) => { const a = h; h += d; p.push([x(h), y(c)]); return `<text x="${x(a + d / 2).toFixed(1)}" y="${H + 14}" class="${i + 1 === n.s ? 'now' : ''}">S${i + 1}</text>${i ? `<path class="tick" d="M${x(a).toFixed(1)} ${H - 4}v6"/>` : ''}`; }).join('');
+  const nx = x(Math.max(0, el) / HOUR), k = n.s, a = p[k - 1], b = p[k], ny = a[1] + (b[1] - a[1]) * (nx - a[0]) / (b[0] - a[0]), d = q => 'M' + q.map(v => v.map(z => z.toFixed(1)).join(' ')).join('L');
+  return `<div class="heat"><div class="row"><span>現在約 <span class="n">${n.c}°</span></span><span>S${n.s} ${n.hold ? `持溫 ${n.to}°` : `燒到 ${n.to}°`}</span></div>
+    <svg viewBox="-6 0 ${W + 12} ${H + 18}" role="img" aria-label="升溫曲線，現在在 S${n.s}，大約 ${n.c} 度"><path class="all" d="${d(p)}"/><path class="done" d="${d([...p.slice(0, k), [nx, ny]])}"/>${tag}<circle cx="${nx.toFixed(1)}" cy="${ny.toFixed(1)}" r="6"/></svg></div>`;
+}
+
 /* ---------- 後台 ---------- */
 async function api(action, data = {}) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), action === 'read' ? 60000 : 30000);
@@ -87,8 +108,8 @@ const btn = (a, label, cls = 'btn', arg = '') => `<button class="${cls}" data-a=
 
 function stepper(base) {
   const c = Number(draft.closeH), o = Number(draft.openH), at = h => h > 0 ? when(base + h * HOUR) : '請填時間';
-  const r = (k, name, h) => `<div class="row"><div><h4>${name}</h4><small id="at-${k}">${at(h)}</small></div><div class="step">
-    <button data-a="step" data-v="${k}:-1" aria-label="${name}少一小時">−</button><input class="n" inputmode="decimal" data-d="${k}" value="${esc(draft[k])}" aria-label="${name}小時數"><button data-a="step" data-v="${k}:1" aria-label="${name}多一小時">＋</button></div></div>`;
+  const r = (k, name, h, u = k === 'closeH' ? '半' : '一') => `<div class="row"><div><h4>${name}</h4><small id="at-${k}">${at(h)}</small></div><div class="step">
+    <button data-a="step" data-v="${k}:-1" aria-label="${name}少${u}小時">−</button><input class="n" inputmode="decimal" data-d="${k}" value="${esc(draft[k])}" aria-label="${name}小時數"><button data-a="step" data-v="${k}:1" aria-label="${name}多${u}小時">＋</button></div></div>`;
   return r('closeH', '關窯門', c) + r('openH', '開窯門', o);
 }
 function meterEdit() {
@@ -101,9 +122,10 @@ function meterEdit() {
 }
 function meters(r) {
   if (ui.meter?.id === r.id) return meterEdit();
-  const one = (w, name) => r[w] != null
+  const one = (w, name) => r[w] != null // 有數字就顯示，沒有就給三種記法
     ? `<div class="row"><span>${name}電表 <span class="n">${fmt(r[w])}</span></span>${btn('type', '修改', 'link', r.id + ':' + w)}</div>`
     : `<div class="ask" data-need="1"><span>${name}電表</span><div class="acts">${btn('type', '手動輸入', 'btn s q', r.id + ':' + w)}${btn('photo', '照相', 'btn s q', r.id + ':' + w)}${btn('album', '匯入照片', 'btn s q', r.id + ':' + w)}</div></div>`;
+  if (r.id === 'next') return `<div class="meters">${one('before', '下一窯燒前')}</div>`;
   return `<div class="meters">${one('before', '燒前')}${one('after', '燒後')}${bill(r)}</div>`;
 }
 const billOf = r => S.bills.find(b => b.ids.includes(r.id));
@@ -124,6 +146,7 @@ function kiln(name) {
     ${over ? '<div class="next" style="font-size:26px;margin-top:12px">可以開窯門了</div><p class="hint">開之前先確認窯溫</p>' : `<div class="left">${span((closing ? r.closeAt : r.openAt) - t)}</div><div class="next">後${closing ? '關' : '開'}窯門</div>`}</div>${icon(closing ? 'fire' : 'hot', 'l')}</div>
     <div class="track"><i style="width:${pc(t)}%"></i><b style="left:${pc(r.closeAt)}%"></b><b style="left:99.4%"></b></div>
     <div class="ends"><span>${when(r.closeAt)} 關</span><span>${when(r.openAt)} 開</span></div>
+    ${over ? '' : curve(r, t)}
     ${ui.times === r.id ? `<div class="lines" style="margin-top:8px">${stepper(r.startAt)}</div><div class="row" style="margin-top:14px">${btn('close', '不改了', 'btn s q')}${btn('times-ok', '存新時間', 'btn s', r.id)}</div>` : ''}
     ${wip ? '<p class="hint" style="min-height:166px;padding-top:12px">正在存檔和設定提醒</p></section>' : `${meters(r)}
     ${over ? btn('finish', '這次燒完了', 'btn go', r.id) : ''}
@@ -171,7 +194,7 @@ const wide = () => `<ol class="how"><li>到 App Store 安裝免費的 <b>Scripta
 const copyBtn = (v, l = '複製') => btn('copy', l, 'btn s q', v);
 const help = () => `<ol class="how"><li>打開「捷徑」App，按右上角「＋」，名稱改成 <b>小美</b></li>
   <li>加入「<b>日期</b>」，保持「目前的日期」</li>
-  <li>加入「<b>要求輸入</b>」：類型選「數字」，問題打「幾小時後關窯門？」，預設答案 4</li>
+  <li>加入「<b>要求輸入</b>」：類型選「數字」，問題打「幾小時後關窯門？」，預設答案 4.5</li>
   <li>再加一個「<b>要求輸入</b>」：類型選「數字」，問題打「幾小時後開窯門？」，預設答案 30</li>
   <li>加入「<b>取得 URL 內容</b>」，貼上網址 ${copyBtn('url', '複製網址')}</li>
   <li>展開它：方法選 <b>POST</b>，要求內文選 <b>JSON</b>，新增 6 個「文字」欄位：
@@ -190,6 +213,7 @@ function render() {
   app.innerHTML = KILNS.map(kiln).join('') + (offline ? '<div class="bar">目前沒有網路，畫面是上次的資料</div>' : '') +
     `<section class="log"><div class="sum"><p>${tw(now()).m} 月電費 <span class="n">${money(S.month.cost)}</span> 元</p>${btn('price', `每度 ${S.price} 元`, 'link')}</div>
     ${ui.price ? `<div class="row" style="margin-bottom:14px"><label>每度 <input class="n" style="width:76px;font-size:28px;border-bottom:3px solid" inputmode="decimal" data-d="price" value="${esc(draft.price)}" aria-label="每度電單價"> 元</label>${btn('price-ok', '存起來', 'btn s')}</div>` : ''}
+    ${S.runs.some(r => r.status === 'firing') ? '' : meters(run('next'))}
     ${show.map(record).join('') || '<div class="rec"><p class="hint" style="padding:14px 0">燒完第一窯，紀錄會出現在這裡。</p></div>'}
     ${done.length > show.length ? btn('all', '看更早的紀錄', 'link') : ''}${foot()}</section>`;
   if (f) { const e = app.querySelector(`[data-d="${f}"]`); if (e) { e.focus({ preventScroll: true }); if (pos != null) try { e.setSelectionRange(pos, pos); } catch {} } }
@@ -199,21 +223,22 @@ const softRender = () => { if (!document.activeElement?.dataset?.d) render(); };
 
 /* ---------- 操作 ---------- */
 const reset = () => { ui = { all: ui.all, help: ui.help, wide: ui.wide }; draft = {}; };
-const run = id => S.runs.find(r => r.id === id);
+// 'next'：還沒開始燒，先記下一窯的燒前電表
+const run = id => id === 'next' ? { id, before: S.next ?? null, after: null, status: 'next' } : S.runs.find(r => r.id === id);
 const local = ms => { const t = new Date(ms + 8 * HOUR); return t.toISOString().slice(0, 16); };
 const hrs = ms => String(Math.round(ms / HOUR * 100) / 100);
 const checkHours = () => { const c = Number(draft.closeH), o = Number(draft.openH); if (!(c > 0 && c <= 72 && o <= 168)) return '時間超出範圍，請重新填'; if (!(o > c)) return '開窯門要比關窯門晚'; };
 const A = {
-  start(v) { reset(); ui.start = v; draft = { closeH: '4', openH: '30' }; },
+  start(v) { reset(); ui.start = v; draft = { closeH: '4.5', openH: '30' }; },
   close() { reset(); },
-  step(v) { const [k, d] = v.split(':'); draft[k] = String(Math.max(1, Math.round((Number(draft[k]) || 0) + Number(d)))); },
+  step(v) { const [k, d] = v.split(':'); const u = k === 'closeH' ? .5 : 1; draft[k] = String(Math.max(u, Math.round((Number(draft[k]) || 0) / u + Number(d)) * u)); }, // 關窯門一次半小時,
   past() { draft.at = now(); draft.when = local(draft.at); },
   async go(name) {
     const bad = checkHours(); if (bad) return toast(bad);
     const q = { kiln: name, closeH: draft.closeH, openH: draft.openH, at: draft.at || now(), cid: crypto.randomUUID() };
     const o = await act('start', q, reset, () => {
       const old = S.runs.find(r => r.kiln === name && r.status === 'firing'); if (old) old.status = 'done';
-      S.runs.unshift({ id: 'new', kiln: name, startAt: q.at, closeAt: q.at + q.closeH * HOUR, openAt: q.at + q.openH * HOUR, before: null, after: null, status: 'firing' });
+      S.runs.unshift({ id: 'new', kiln: name, startAt: q.at, closeAt: q.at + q.closeH * HOUR, openAt: q.at + q.openH * HOUR, before: q.at > now() - 6e5 ? S.next ?? null : null, after: null, status: 'firing' }); if (q.at > now() - 6e5) S.next = null;
     });
     if (o?.net || o?.retry) { queue.push(q); put('queue', queue); reset(); render(); toast('先記在手機裡，連上網路會自動補傳'); }
   },
@@ -235,7 +260,7 @@ const A = {
     if (!/^\d{1,7}(\.\d{1,2})?$/.test(v)) return toast('電表數字不對，請再看一次');
     const { id, which } = ui.meter, r = run(id), b = which === 'before' ? Number(v) : r.before, a = which === 'after' ? Number(v) : r.after;
     if (b != null && a != null && a - b > 500 && !confirm(`這樣算起來用了 ${kwh(a - b)} 度，數字正確嗎？`)) return;
-    await act('meter', { id, which, value: v }, () => { reset(); ui.rec = rec; }, () => { run(id)[which] = Number(v); });
+    await act('meter', { id, which, value: v }, () => { reset(); ui.rec = rec; }, () => { if (id === 'next') S.next = Number(v); else run(id)[which] = Number(v); });
   },
   help() { ui.help = !ui.help; },
   wide() { ui.wide = !ui.wide; },
@@ -292,6 +317,6 @@ render();
 // 從桌面小工具的「記電表」進來：直接捲到要填的那一格
 sync().then(() => {
   if (!/meter=1/.test(location.hash) || !S) return;
-  const e = document.querySelector('.kiln [data-need]');
+  const e = document.querySelector('.kiln [data-need]') || document.querySelector('.log [data-need]');
   if (e) e.scrollIntoView({ block: 'center' }); else toast(S.runs.length ? '點下面的紀錄就能補電表' : '先按「開始燒」，就能記電表');
 });
