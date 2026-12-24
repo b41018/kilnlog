@@ -1,8 +1,8 @@
 // 窯燒紀錄 桌面小工具（在 Scriptable 裡執行，CFG 由手機上的啟動程式帶入）
 const HOUR = 36e5, NAMES = ['小美', '大美'];
 const C = h => new Color(h), T = {
-  小美: { bg: '#9CC7B4', ink: '#123A2F', soft: '#80B09C', main: '#24594A', on: '#FFFFFF', door: '#24594A' },
-  大美: { bg: '#24468F', ink: '#FFFFFF', soft: '#4562A3', main: '#FFFFFF', on: '#24468F', door: '#7F9FE0' },
+  小美: { bg: '#FFD23F', ink: '#14284F', soft: '#E3BB3F', main: '#24468F', on: '#FFFFFF', door: '#24468F' },
+  大美: { bg: '#24468F', ink: '#FFFFFF', soft: '#4562A3', main: '#FFD23F', on: '#14284F', door: '#7F9FE0' },
 };
 // 升溫曲線（兩台一樣）：[燒到幾度, 花幾小時]。溫度是照這張表推算，不是窯裡實測；改這裡時 app.js 也要一起改
 const CURVE = [[80, 1], [150, 1], [300, 2], [600, 2.5], [900, 2], [1100, 1.5], [1200, 1], [1200, .5]], ROOM = 26;
@@ -116,7 +116,7 @@ function expanded(w, k) {
   }
   v.addSpacer(6); const b = row(v, 40);
   if (r) { button(b, ui.sure ? '確定取消' : '取消這次', 'cancel:' + k, ui.sure ? '#FFD9C2' : c.soft, ui.sure ? '#7A2600' : c.ink, 0, 40); b.addSpacer(10); button(b, '存新時間', 'save:' + k, c.main, c.on, 0, 40); }
-  else button(b, '開始計時', 'go:' + k, '#FF7A1A', '#2A1000', 0, 40, 17);
+  else button(b, '開始計時', 'go:' + k, c.main, c.on, 0, 40, 17);
 }
 const label = q => q.cool ? '降溫 約' + q.c + '°' : 'S' + q.s + '　約 ' + q.c + '°';
 function busy(w, k, small) {
@@ -125,7 +125,7 @@ function busy(w, k, small) {
   if (small) { text(v, k, 18, c.ink, 'x'); const l = row(v); text(l, over ? '可以開窯門了' : closing ? when(r.closeAt) + ' 關窯門' : when(r.openAt) + ' 開窯門', 15, c.ink, 'b'); }
   else {
     const t = row(v); text(t, k, 22, c.ink, 'x'); t.addSpacer(8); text(t, over ? '開之前先確認窯溫' : closing ? '後關窯門' : '後開窯門', 15, c.ink, 'b');
-    if (over) { v.addSpacer(4); text(v, '可以開窯門了', 26, c.ink, 'x'); v.addSpacer(6); button(v, '這次燒完了', 'finish:' + k + ':' + r.id, '#FF7A1A', '#2A1000', 120, 32); }
+    if (over) { v.addSpacer(4); text(v, '可以開窯門了', 26, c.ink, 'x'); v.addSpacer(6); button(v, '這次燒完了', 'finish:' + k + ':' + r.id, c.main, c.on, 120, 32); }
     else { timer(v, closing ? r.closeAt : r.openAt, 42, c); text(v, when(r.closeAt) + ' 關', 13, c.ink, closing ? 'b' : ''); text(v, when(r.openAt) + ' 開', 13, c.ink, closing ? '' : 'b'); }
   }
   p.addSpacer();
@@ -155,7 +155,7 @@ function log(w, room) {
 }
 const APP = CFG.app;
 function draw(family) {
-  const w = new ListWidget(); w.setPadding(0, 0, 0, 0); w.spacing = 0; w.backgroundColor = C('#EAF0EF');
+  const w = new ListWidget(); w.setPadding(0, 0, 0, 0); w.spacing = 0; w.backgroundColor = C('#F2F5FB');
   if (!S) { w.setPadding(20, 20, 20, 20); text(w, '窯燒紀錄', 22, '#14233B', 'x'); w.addSpacer(8); text(w, note || '讀不到紀錄，按一下重試', 15, '#46566C'); w.addSpacer(10); w.addRefreshButton('重新讀取'); return w; }
   if (family === 'small') { const k = NAMES.find(firing) || '小美'; w.backgroundColor = C(T[k].bg); w.setPadding(14, 14, 14, 14); const r = firing(k), c = T[k];
     text(w, k, 22, c.ink, 'x'); if (r) { timer(w, now < r.closeAt ? r.closeAt : r.openAt, 30, c); text(w, now < r.closeAt ? '後關窯門' : now < r.openAt ? '後開窯門' : '可以開窯門了', 14, c.ink, 'b'); w.addSpacer(6); text(w, label(heat(now - r.startAt)), 16, c.ink, 'b'); } else text(w, '沒有在燒', 15, c.ink); w.addSpacer(); w.url = APP; return w; }
