@@ -6,14 +6,15 @@ const C = h => new Color(h), T = {
 };
 // 升溫曲線（兩台一樣）：[燒到幾度, 花幾小時]。溫度是照這張表推算，不是窯裡實測；改這裡時 app.js 也要一起改
 const CURVE = [[80, 1], [150, 1], [300, 2], [600, 2.5], [900, 2], [1100, 1.5], [1200, 1], [1200, .5]], ROOM = 26;
-function heat(ms) { // 開始後過了多久 → 第幾階段、大約幾度；燒完回傳 null
+function heat(ms) { // 開始後過了多久 → 第幾階段、大約幾度；燒完後 s 是 0、cool 是 true
   let h = Math.max(0, ms / HOUR), from = ROOM;
   for (let i = 0; i < CURVE.length; i++) {
     const [to, t] = CURVE[i];
     if (h < t) { const c = from + (to - from) * h / t, u = c < 100 ? 1 : 10; return { s: i + 1, to, hold: to === from, c: Math.round(c / u) * u }; }
     h -= t; from = to;
   }
-  return null;
+  // 降溫：剛燒完快、越後面越慢；用「開始後 30 小時約 400°」推回來的，不受調整開窯門時間影響
+  return { s: 0, cool: true, c: Math.round((ROOM + (from - ROOM) * Math.pow((400 - ROOM) / (from - ROOM), h / 18.5)) / 10) * 10 };
 }
 const store = {
   get(k, d) { try { return Keychain.contains('kiln_' + k) ? JSON.parse(Keychain.get('kiln_' + k)) : d; } catch (e) { return d; } },
@@ -117,9 +118,10 @@ function expanded(w, k) {
   if (r) { button(b, ui.sure ? '確定取消' : '取消這次', 'cancel:' + k, ui.sure ? '#FFD9C2' : c.soft, ui.sure ? '#7A2600' : c.ink, 0, 40); b.addSpacer(10); button(b, '存新時間', 'save:' + k, c.main, c.on, 0, 40); }
   else button(b, '開始計時', 'go:' + k, '#FF7A1A', '#2A1000', 0, 40, 17);
 }
+const label = q => q.cool ? '降溫 約' + q.c + '°' : 'S' + q.s + '　約 ' + q.c + '°';
 function busy(w, k, small) {
   const c = T[k], r = firing(k), closing = now < r.closeAt, over = now >= r.openAt, q = heat(now - r.startAt), p = panel(w, k, small ? 64 : 120), v = col(p);
-  const card = q ? 'S' + q.s + '　約 ' + q.c + '°' : '降溫中'; // 現在溫度小字卡（推算）
+  const card = label(q); // 現在溫度小字卡（推算）
   if (small) { text(v, k, 18, c.ink, 'x'); const l = row(v); text(l, over ? '可以開窯門了' : closing ? when(r.closeAt) + ' 關窯門' : when(r.openAt) + ' 開窯門', 15, c.ink, 'b'); }
   else {
     const t = row(v); text(t, k, 22, c.ink, 'x'); t.addSpacer(8); text(t, over ? '開之前先確認窯溫' : closing ? '後關窯門' : '後開窯門', 15, c.ink, 'b');
@@ -128,8 +130,7 @@ function busy(w, k, small) {
   }
   p.addSpacer();
   const tag = (to, W) => { const s = to.addStack(); s.layoutHorizontally(); s.centerAlignContent(); s.size = new Size(W, 26); s.backgroundColor = C(c.main); s.cornerRadius = 13; text(s, card, 14, c.on, 'b'); };
-  if (over) picture(p, k, 'hot', small ? 48 : 88);
-  else if (small) { tag(p, 92); p.addSpacer(8); picture(p, k, closing ? 'fire' : 'hot', 48); }
+  if (small) { tag(p, 92); p.addSpacer(8); picture(p, k, closing ? 'fire' : 'hot', 48); }
   else { const z = col(p), i = row(z, 72); i.size = new Size(96, 72); picture(i, k, closing ? 'fire' : 'hot', 72); z.addSpacer(6); tag(z, 96); }
   p.setAction(k + '調整時間', { id: 'open:' + k });
 }
@@ -157,7 +158,7 @@ function draw(family) {
   const w = new ListWidget(); w.setPadding(0, 0, 0, 0); w.spacing = 0; w.backgroundColor = C('#EAF0EF');
   if (!S) { w.setPadding(20, 20, 20, 20); text(w, '窯燒紀錄', 22, '#14233B', 'x'); w.addSpacer(8); text(w, note || '讀不到紀錄，按一下重試', 15, '#46566C'); w.addSpacer(10); w.addRefreshButton('重新讀取'); return w; }
   if (family === 'small') { const k = NAMES.find(firing) || '小美'; w.backgroundColor = C(T[k].bg); w.setPadding(14, 14, 14, 14); const r = firing(k), c = T[k];
-    text(w, k, 22, c.ink, 'x'); if (r) { timer(w, now < r.closeAt ? r.closeAt : r.openAt, 30, c); text(w, now < r.closeAt ? '後關窯門' : now < r.openAt ? '後開窯門' : '可以開窯門了', 14, c.ink, 'b'); } else text(w, '沒有在燒', 15, c.ink); w.addSpacer(); w.url = APP; return w; }
+    text(w, k, 22, c.ink, 'x'); if (r) { timer(w, now < r.closeAt ? r.closeAt : r.openAt, 30, c); text(w, now < r.closeAt ? '後關窯門' : now < r.openAt ? '後開窯門' : '可以開窯門了', 14, c.ink, 'b'); w.addSpacer(6); text(w, label(heat(now - r.startAt)), 16, c.ink, 'b'); } else text(w, '沒有在燒', 15, c.ink); w.addSpacer(); w.url = APP; return w; }
   if (ui.open && (firing(ui.open) ? firing(ui.open).id : '') !== ui.id) { ui = {}; note = note || '紀錄剛剛有變動，請再看一次'; }
   const tall = family !== 'medium';
   if (!tall) { // 中型放不下全部：展開時只顯示那一台

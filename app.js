@@ -31,18 +31,19 @@ const fmt = v => Number(v).toFixed(2), kwh = v => String(Math.round(v * 100) / 1
 
 // 升溫曲線（兩台一樣）：[燒到幾度, 花幾小時]。溫度是照這張表推算，不是窯裡實測；改這裡時 widget.js 也要一起改
 const CURVE = [[80, 1], [150, 1], [300, 2], [600, 2.5], [900, 2], [1100, 1.5], [1200, 1], [1200, .5]], ROOM = 26;
-function heat(ms) { // 開始後過了多久 → 第幾階段、大約幾度；燒完回傳 null
+function heat(ms) { // 開始後過了多久 → 第幾階段、大約幾度；燒完後 s 是 0、cool 是 true
   let h = Math.max(0, ms / HOUR), from = ROOM;
   for (let i = 0; i < CURVE.length; i++) {
     const [to, t] = CURVE[i];
     if (h < t) { const c = from + (to - from) * h / t, u = c < 100 ? 1 : 10; return { s: i + 1, to, hold: to === from, c: Math.round(c / u) * u }; }
     h -= t; from = to;
   }
-  return null;
+  // 降溫：剛燒完快、越後面越慢；用「開始後 30 小時約 400°」推回來的，不受調整開窯門時間影響
+  return { s: 0, cool: true, c: Math.round((ROOM + (from - ROOM) * Math.pow((400 - ROOM) / (from - ROOM), h / 18.5)) / 10) * 10 };
 }
 function curve(r, t) {
   const el = t - r.startAt, n = heat(el);
-  if (!n) return '<p class="hint" style="font-weight:700;margin-top:14px">升溫曲線跑完了，降溫中</p>';
+  if (n.cool) return `<div class="heat"><div class="row"><span>現在約 <span class="n">${n.c}°</span></span><span>降溫中</span></div></div>`;
   const W = 320, H = 92, all = CURVE.reduce((a, c) => a + c[1], 0), x = h => h / all * W, y = c => H - 4 - c / 1200 * (H - 12);
   let h = 0; const p = [[0, y(ROOM)]], tag = CURVE.map(([c, d], i) => { const a = h; h += d; p.push([x(h), y(c)]); return `<text x="${x(a + d / 2).toFixed(1)}" y="${H + 14}" class="${i + 1 === n.s ? 'now' : ''}">S${i + 1}</text>${i ? `<path class="tick" d="M${x(a).toFixed(1)} ${H - 4}v6"/>` : ''}`; }).join('');
   const nx = x(Math.max(0, el) / HOUR), k = n.s, a = p[k - 1], b = p[k], ny = a[1] + (b[1] - a[1]) * (nx - a[0]) / (b[0] - a[0]), d = q => 'M' + q.map(v => v.map(z => z.toFixed(1)).join(' ')).join('L');
@@ -146,7 +147,7 @@ function kiln(name) {
     ${over ? '<div class="next" style="font-size:26px;margin-top:12px">可以開窯門了</div><p class="hint">開之前先確認窯溫</p>' : `<div class="left">${span((closing ? r.closeAt : r.openAt) - t)}</div><div class="next">後${closing ? '關' : '開'}窯門</div>`}</div>${icon(closing ? 'fire' : 'hot', 'l')}</div>
     <div class="track"><i style="width:${pc(t)}%"></i><b style="left:${pc(r.closeAt)}%"></b><b style="left:99.4%"></b></div>
     <div class="ends"><span>${when(r.closeAt)} 關</span><span>${when(r.openAt)} 開</span></div>
-    ${over ? '' : curve(r, t)}
+    ${curve(r, t)}
     ${ui.times === r.id ? `<div class="lines" style="margin-top:8px">${stepper(r.startAt)}</div><div class="row" style="margin-top:14px">${btn('close', '不改了', 'btn s q')}${btn('times-ok', '存新時間', 'btn s', r.id)}</div>` : ''}
     ${wip ? '<p class="hint" style="min-height:166px;padding-top:12px">正在存檔和設定提醒</p></section>' : `${meters(r)}
     ${over ? btn('finish', '這次燒完了', 'btn go', r.id) : ''}
