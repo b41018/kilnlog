@@ -38,15 +38,15 @@ function heat(ms) { // 開始後過了多久 → 第幾階段、大約幾度；�
     if (h < t) { const c = from + (to - from) * h / t, u = c < 100 ? 1 : 10; return { s: i + 1, to, hold: to === from, c: Math.round(c / u) * u }; }
     h -= t; from = to;
   }
-  // 降溫：h 是燒完後幾小時。開排氣孔前照「開始後 30 小時約 400°」的速度；燒完 15 小時（約 490°）開排氣孔後變快
-  // 2026-12-25 小美實測：開始後 26.5 小時 492°（開排氣孔）、41.72 小時 34°。假設每窯都在差不多時間開排氣孔
-  const slow = x => ROOM + (from - ROOM) * Math.pow((400 - ROOM) / (from - ROOM), x / 18.5), v = slow(15), vent = h >= 15;
-  const c = vent ? ROOM + (v - ROOM) * Math.pow((34 - ROOM) / (v - ROOM), (h - 15) / 15.22) : slow(h), u = c < 100 ? 1 : 10;
-  return { s: 0, cool: true, vent, c: Math.round(c / u) * u };
+  // 降溫：h 是燒完後幾小時。前 15 小時照「開始後 30 小時約 400°」的速度，之後照實測
+  // 2026-12-25 小美實測：開始後 26.5 小時 492°（這時開排氣孔）、41.72 小時 232°（同時間的 34° 是大美，不能用）
+  const slow = x => ROOM + (from - ROOM) * Math.pow((400 - ROOM) / (from - ROOM), x / 18.5), v = slow(15);
+  const c = h >= 15 ? ROOM + (v - ROOM) * Math.pow((232 - ROOM) / (v - ROOM), (h - 15) / 15.22) : slow(h), u = c < 100 ? 1 : 10;
+  return { s: 0, cool: true, c: Math.round(c / u) * u };
 }
 function curve(r, t) {
   const el = t - r.startAt, n = heat(el);
-  if (n.cool) return `<div class="heat"><div class="row"><span>現在約 <span class="n">${n.c}°</span></span><span>${n.vent ? '以已開排氣孔推算' : '降溫中'}</span></div></div>`;
+  if (n.cool) return `<div class="heat"><div class="row"><span>現在約 <span class="n">${n.c}°</span></span><span>降溫中</span></div></div>`;
   const W = 320, H = 92, all = CURVE.reduce((a, c) => a + c[1], 0), x = h => h / all * W, y = c => H - 4 - c / 1200 * (H - 12);
   let h = 0; const p = [[0, y(ROOM)]], tag = CURVE.map(([c, d], i) => { const a = h; h += d; p.push([x(h), y(c)]); return `<text x="${x(a + d / 2).toFixed(1)}" y="${H + 14}" class="${i + 1 === n.s ? 'now' : ''}">S${i + 1}</text>${i ? `<path class="tick" d="M${x(a).toFixed(1)} ${H - 4}v6"/>` : ''}`; }).join('');
   const nx = x(Math.max(0, el) / HOUR), k = n.s, a = p[k - 1], b = p[k], ny = a[1] + (b[1] - a[1]) * (nx - a[0]) / (b[0] - a[0]), d = q => 'M' + q.map(v => v.map(z => z.toFixed(1)).join(' ')).join('L');

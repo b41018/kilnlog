@@ -13,11 +13,11 @@ function heat(ms) { // 開始後過了多久 → 第幾階段、大約幾度；�
     if (h < t) { const c = from + (to - from) * h / t, u = c < 100 ? 1 : 10; return { s: i + 1, to, hold: to === from, c: Math.round(c / u) * u }; }
     h -= t; from = to;
   }
-  // 降溫：h 是燒完後幾小時。開排氣孔前照「開始後 30 小時約 400°」的速度；燒完 15 小時（約 490°）開排氣孔後變快
-  // 2026-12-25 小美實測：開始後 26.5 小時 492°（開排氣孔）、41.72 小時 34°。假設每窯都在差不多時間開排氣孔
-  const slow = x => ROOM + (from - ROOM) * Math.pow((400 - ROOM) / (from - ROOM), x / 18.5), v = slow(15), vent = h >= 15;
-  const c = vent ? ROOM + (v - ROOM) * Math.pow((34 - ROOM) / (v - ROOM), (h - 15) / 15.22) : slow(h), u = c < 100 ? 1 : 10;
-  return { s: 0, cool: true, vent, c: Math.round(c / u) * u };
+  // 降溫：h 是燒完後幾小時。前 15 小時照「開始後 30 小時約 400°」的速度，之後照實測
+  // 2026-12-25 小美實測：開始後 26.5 小時 492°（這時開排氣孔）、41.72 小時 232°（同時間的 34° 是大美，不能用）
+  const slow = x => ROOM + (from - ROOM) * Math.pow((400 - ROOM) / (from - ROOM), x / 18.5), v = slow(15);
+  const c = h >= 15 ? ROOM + (v - ROOM) * Math.pow((232 - ROOM) / (v - ROOM), (h - 15) / 15.22) : slow(h), u = c < 100 ? 1 : 10;
+  return { s: 0, cool: true, c: Math.round(c / u) * u };
 }
 const store = {
   get(k, d) { try { return Keychain.contains('kiln_' + k) ? JSON.parse(Keychain.get('kiln_' + k)) : d; } catch (e) { return d; } },
